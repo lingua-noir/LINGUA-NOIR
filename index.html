@@ -1,0 +1,1720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>LinguaNoir — French Vocabulary Trainer</title>
+
+<script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
+
+<style>
+  /* ── Reset & Base ── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #050510; color: #fff; font-family: 'Segoe UI', system-ui, sans-serif; overflow-x: hidden; }
+  input, select, textarea { font-family: inherit; }
+  button { font-family: inherit; }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: #050510; }
+  ::-webkit-scrollbar-thumb { background: #00f5ff44; border-radius: 2px; }
+
+  /* ── Custom Cursor (Only for non-touch devices) ── */
+  @media (pointer: fine) {
+    * { cursor: none !important; }
+  }
+  @media (pointer: coarse), (max-width: 768px) {
+    * { cursor: auto !important; }
+    #cursor-ring, #cursor-dot { display: none !important; }
+  }
+
+  #cursor-ring {
+    position: fixed; width: 28px; height: 28px;
+    border: 1.5px solid #00f5ff; border-radius: 50%;
+    pointer-events: none; z-index: 99999;
+    transform: translate(-50%,-50%);
+    transition: width .18s, height .18s, background .18s, border-color .18s;
+    mix-blend-mode: screen; top: -100px; left: -100px;
+  }
+  #cursor-dot {
+    position: fixed; width: 5px; height: 5px;
+    background: #00f5ff; border-radius: 50%;
+    pointer-events: none; z-index: 99999;
+    transform: translate(-50%,-50%);
+    box-shadow: 0 0 8px #00f5ff;
+    top: -100px; left: -100px;
+  }
+  #cursor-ring.clicked {
+    width: 44px; height: 44px;
+    background: #00f5ff18;
+    border-color: #ff2d78;
+    box-shadow: 0 0 20px #00f5ff88;
+  }
+
+  /* ── Scanlines ── */
+  #scanlines {
+    position: fixed; inset: 0; pointer-events: none; z-index: 9998;
+    background: repeating-linear-gradient(transparent 0px, transparent 3px, rgba(0,245,255,0.013) 3px, rgba(0,245,255,0.013) 4px);
+  }
+
+  /* ── Layout ── */
+  #app { min-height: 100vh; position: relative; }
+  #header {
+    position: sticky; top: 0; z-index: 1000;
+    background: #050510ee; backdrop-filter: blur(12px);
+    border-bottom: 1px solid #00f5ff22;
+    padding: 11px 20px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  #header .logo { display: flex; align-items: center; gap: 2px; cursor: pointer; }
+  #header .logo span:first-child { color: #00f5ff; font-family: 'Courier New', monospace; font-weight: 900; font-size: 19px; letter-spacing: 3px; text-shadow: 0 0 16px #00f5ff; }
+  #header .logo span:last-child  { color: #ff2d78; font-family: 'Courier New', monospace; font-weight: 900; font-size: 19px; letter-spacing: 3px; text-shadow: 0 0 16px #ff2d78; }
+  #header .right { display: flex; align-items: center; gap: 10px; }
+  #header .user-name { color: #444; font-size: 12px; font-family: monospace; }
+
+  #main-content { max-width: 640px; margin: 0 auto; padding-bottom: 80px; }
+  #main-content.no-nav { padding-bottom: 20px; }
+
+  /* ── Bottom Nav ── */
+  #bottom-nav {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 1000;
+    background: #050510ee; backdrop-filter: blur(12px);
+    border-top: 1px solid #00f5ff22;
+    display: flex;
+  }
+  #bottom-nav button {
+    flex: 1; padding: 9px 4px 10px;
+    background: none; border: none; color: #333;
+    font-family: monospace; font-size: 9px; letter-spacing: 1px;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    transition: color .2s;
+  }
+  #bottom-nav button .nav-icon { font-size: 19px; line-height: 1; }
+  #bottom-nav button.active { color: #00f5ff; text-shadow: 0 0 10px #00f5ff; }
+
+  /* ── Screens ── */
+  .screen { padding: 24px 20px; display: none; }
+  .screen.active { display: block; }
+
+  /* ── Neon Badge ── */
+  .badge {
+    display: inline-block; border-radius: 6px; font-size: 10px;
+    padding: 2px 7px; font-family: monospace; font-weight: 700; letter-spacing: 1px;
+  }
+
+  /* ── Glow Button ── */
+  .glow-btn {
+    border-radius: 10px; padding: 10px 22px; font-size: 14px;
+    font-family: 'Courier New', monospace; font-weight: 700; letter-spacing: 1px;
+    cursor: pointer; transition: all .2s; border: 1px solid;
+  }
+  .glow-btn:disabled { opacity: .35; cursor: not-allowed; }
+  .glow-btn.sm { padding: 6px 14px; font-size: 12px; }
+  .glow-btn.full { width: 100%; }
+  .glow-btn.cyan  { color:#00f5ff; border-color:#00f5ff66; background:#00f5ff18; box-shadow:0 0 12px #00f5ff33; }
+  .glow-btn.cyan:hover:not(:disabled)  { background:#00f5ff30; box-shadow:0 0 22px #00f5ff66; }
+  .glow-btn.green { color:#39ff14; border-color:#39ff1466; background:#39ff1418; box-shadow:0 0 12px #39ff1433; }
+  .glow-btn.green:hover:not(:disabled) { background:#39ff1430; box-shadow:0 0 22px #39ff1466; }
+  .glow-btn.pink  { color:#ff2d78; border-color:#ff2d7866; background:#ff2d7818; box-shadow:0 0 12px #ff2d7833; }
+  .glow-btn.pink:hover:not(:disabled)  { background:#ff2d7830; box-shadow:0 0 22px #ff2d7866; }
+  .glow-btn.yellow{ color:#ffe600; border-color:#ffe60066; background:#ffe60018; box-shadow:0 0 12px #ffe60033; }
+  .glow-btn.yellow:hover:not(:disabled){ background:#ffe60030; box-shadow:0 0 22px #ffe60066; }
+  .glow-btn.purple{ color:#bf5fff; border-color:#bf5fff66; background:#bf5fff18; box-shadow:0 0 12px #bf5fff33; }
+  .glow-btn.purple:hover:not(:disabled){ background:#bf5fff30; box-shadow:0 0 22px #bf5fff66; }
+  .glow-btn.grey  { color:#666;    border-color:#333;       background:#111; }
+  .glow-btn.red   { color:#ff4444; border-color:#ff444466; background:#ff444418; }
+  .glow-btn.red:hover:not(:disabled){ background:#ff444430; }
+
+  /* ── Inputs ── */
+  .field {
+    width: 100%; background: #0a0a1a; border: 1px solid #1e1e3a;
+    color: #fff; border-radius: 10px; padding: 11px 14px; font-size: 14px;
+    font-family: monospace; outline: none; transition: border-color .2s;
+  }
+  .field:focus { border-color: #00f5ff55; }
+  .field-label { color: #555; font-size: 10px; letter-spacing: 2px; font-family: monospace; display: block; margin-bottom: 5px; }
+  .field-group { margin-bottom: 14px; }
+
+  /* ── Cards ── */
+  .card {
+    background: #0a0a18; border: 1px solid #1e1e3a;
+    border-radius: 14px; padding: 14px 18px;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  .card:hover { border-color: #00f5ff44; box-shadow: 0 0 16px #00f5ff18; }
+
+  /* ── Mastery Bar ── */
+  .mastery-wrap { height: 4px; background: #1a1a2e; border-radius: 9px; overflow: hidden; flex: 1; }
+  .mastery-fill { height: 100%; border-radius: 9px; transition: width .5s ease; }
+
+  /* ── Stat Boxes ── */
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px,1fr)); gap: 12px; margin-bottom: 24px; }
+  .stat-box { background: #0a0a18; border-radius: 12px; padding: 14px 16px; border: 1px solid; }
+  .stat-box .stat-label { color: #444; font-size: 9px; letter-spacing: 2px; font-family: monospace; margin-bottom: 6px; }
+  .stat-box .stat-val { font-family: 'Courier New', monospace; font-weight: 900; font-size: 22px; }
+
+  /* ── Section Title ── */
+  .sec-title { color: #444; font-size: 10px; letter-spacing: 3px; font-family: monospace; margin-bottom: 12px; }
+
+  /* ── Misc ── */
+  .flex { display: flex; }
+  .flex-center { display: flex; align-items: center; }
+  .gap-8 { gap: 8px; }
+  .gap-10 { gap: 10px; }
+  .gap-12 { gap: 12px; }
+  .mt-8 { margin-top: 8px; }
+  .mt-12 { margin-top: 12px; }
+  .mt-16 { margin-top: 16px; }
+  .mt-20 { margin-top: 20px; }
+  .mb-8 { margin-bottom: 8px; }
+  .mb-12 { margin-bottom: 12px; }
+  .mb-16 { margin-bottom: 16px; }
+  .mb-20 { margin-bottom: 20px; }
+  .mb-24 { margin-bottom: 24px; }
+  .text-center { text-align: center; }
+  .mono { font-family: monospace; }
+  .courier { font-family: 'Courier New', monospace; }
+
+  /* ── Word detail expand animation ── */
+  .word-detail { display: none; margin-top: 14px; border-top: 1px solid #1e1e3a; padding-top: 12px; }
+  .word-detail.open { display: block; }
+
+  /* ── Practice card ── */
+  #practice-card {
+    background: #0a0a1a; border: 1px solid #00f5ff33;
+    border-radius: 18px; padding: 32px 24px; margin-bottom: 20px;
+    text-align: center; transition: border-color .3s, box-shadow .3s;
+  }
+  #practice-card.correct { border-color: #39ff1488; box-shadow: 0 0 30px #39ff1433; }
+  #practice-card.wrong   { border-color: #ff2d7888; box-shadow: 0 0 30px #ff2d7833; }
+
+  /* ── Grade buttons ── */
+  .grade-grid { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 8px; }
+  .grade-btn {
+    border-radius: 10px; padding: 10px 6px; border: 1px solid;
+    font-family: monospace; font-weight: 700; font-size: 11px;
+    text-align: center; cursor: pointer; transition: all .2s;
+  }
+  .grade-btn .grade-sub { font-size: 9px; opacity: .7; margin-top: 2px; }
+
+  /* ── Login ── */
+  #login-screen {
+    min-height: 100vh; display: flex; align-items: center;
+    justify-content: center; flex-direction: column; padding: 20px;
+  }
+  .login-box {
+    background: #0a0a1a; border: 1px solid #00f5ff33;
+    border-radius: 18px; padding: 32px 36px; width: 100%; max-width: 380px;
+  }
+  .tab-row { display: flex; border-radius: 8px; overflow: hidden; border: 1px solid #1e1e3a; margin-bottom: 24px; }
+  .tab-btn { flex: 1; padding: 10px; background: transparent; border: none; font-family: monospace; font-weight: 700; font-size: 13px; letter-spacing: 2px; cursor: pointer; transition: all .2s; color: #555; }
+  .tab-btn.active { background: #00f5ff22; color: #00f5ff; }
+
+  /* ── Confirm exit strip ── */
+  #exit-strip { display: flex; align-items: center; gap: 8px; }
+  #exit-strip.hidden { display: none; }
+
+  /* ── Letter grid ── */
+  .letter-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  .letter-btn {
+    width: 36px; height: 36px; border-radius: 8px; border: 1px solid #1e1e3a;
+    background: #0a0a18; color: #666; font-family: monospace; font-weight: 700; font-size: 13px; cursor: pointer; transition: all .2s;
+  }
+  .letter-btn.selected { background: #bf5fff33; border-color: #bf5fff88; color: #bf5fff; }
+
+  /* ── Toast ── */
+  #toast {
+    position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: #0a0a2a; border: 1px solid #00f5ff44; color: #00f5ff;
+    padding: 10px 20px; border-radius: 10px; font-family: monospace; font-size: 13px;
+    z-index: 5000; opacity: 0; transition: opacity .3s, transform .3s; pointer-events: none;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ── Progress bar ── */
+  #session-prog-wrap { height: 4px; background: #1a1a2e; border-radius: 9px; }
+  #session-prog-fill { height: 100%; background: linear-gradient(90deg, #00f5ff, #39ff14); border-radius: 9px; transition: width .3s; }
+
+  /* ── Misc utility ── */
+  .divider { border: none; border-top: 1px solid #0d0d1f; margin: 0; }
+  .setting-row { display: flex; justify-content: space-between; align-items: center; padding: 14px 0; border-bottom: 1px solid #0d0d1f; }
+  .setting-row:last-child { border-bottom: none; }
+  .setting-label { color: #888; font-size: 13px; font-family: monospace; }
+
+  .err-msg { color: #ff2d78; font-size: 12px; font-family: monospace; margin-bottom: 12px; }
+  .success-msg { background: #39ff1422; border: 1px solid #39ff1444; border-radius: 8px; padding: 10px 14px; color: #39ff14; font-family: monospace; font-size: 13px; margin-bottom: 14px; }
+
+  .answer-reveal { margin-top: 16px; padding: 14px; border-radius: 10px; }
+  .answer-reveal.correct-reveal { background: #39ff1418; }
+  .answer-reveal.wrong-reveal   { background: #ff2d7818; }
+  .answer-reveal.neutral-reveal { background: #00f5ff12; }
+
+  input[type=range] { accent-color: #00f5ff; }
+  input[type=number] { background: #050510; border: 1px solid #1e1e3a; color: #fff; border-radius: 6px; padding: 6px 10px; font-family: monospace; text-align: center; width: 64px; outline: none; }
+
+  .mode-option {
+    background: #0a0a18; border: 1px solid #1e1e3a; border-radius: 10px;
+    padding: 12px 16px; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+    transition: all .2s; margin-bottom: 8px;
+  }
+  .dir-btn {
+    flex: 1; padding: 10px; background: #0a0a18;
+    border: 1px solid #1e1e3a; border-radius: 8px; cursor: pointer;
+    font-family: monospace; font-weight: 700; font-size: 12px; color: #555; transition: all .2s;
+  }
+  .dir-btn.active { background: #00f5ff22; color: #00f5ff; border-color: #00f5ff66; }
+
+  .word-card-wrap { display: flex; flex-direction: column; gap: 8px; }
+  .letter-group { margin-bottom: 20px; }
+  .letter-heading { color: #ff2d78; font-family: 'Courier New',monospace; font-weight: 900; font-size: 18px; margin-bottom: 10px; opacity: .7; }
+
+  .filter-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .filter-btn { background: #0a0a1a; color: #444; border: 1px solid #1e1e3a; border-radius: 8px; padding: 5px 12px; font-size: 11px; font-family: monospace; cursor: pointer; font-weight: 700; letter-spacing: 1px; transition: all .2s; }
+  .filter-btn.active { background: #00f5ff22; color: #00f5ff; border-color: #00f5ff66; }
+
+  .empty-state { text-align: center; color: #333; padding: 60px 20px; font-family: monospace; }
+  .empty-icon { font-size: 40px; margin-bottom: 12px; }
+
+  @media (max-width: 480px) {
+    .login-box { padding: 24px 20px; }
+    .grade-grid { grid-template-columns: 1fr 1fr; }
+    #practice-card { padding: 24px 16px; }
+  }
+  /* ── Pronunciation Modal ── */
+  #pron-modal {
+    display: none; position: fixed; inset: 0; z-index: 8000;
+    background: #000000cc; backdrop-filter: blur(8px);
+    align-items: center; justify-content: center; padding: 20px;
+  }
+  #pron-modal.open { display: flex; }
+  #pron-box {
+    background: #080818; border: 1px solid #bf5fff66;
+    border-radius: 20px; padding: 28px 24px; width: 100%; max-width: 420px;
+    box-shadow: 0 0 40px #bf5fff33;
+    position: relative;
+  }
+  #pron-mic-btn {
+    width: 80px; height: 80px; border-radius: 50%;
+    border: 2px solid #bf5fff; background: #bf5fff18;
+    color: #bf5fff; font-size: 32px; cursor: pointer;
+    transition: all .2s; box-shadow: 0 0 20px #bf5fff44;
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto;
+  }
+  #pron-mic-btn.recording {
+    background: #ff2d7833; border-color: #ff2d78;
+    color: #ff2d78; box-shadow: 0 0 30px #ff2d7866;
+    animation: pulse-ring 1s infinite;
+  }
+  @keyframes pulse-ring {
+    0%   { box-shadow: 0 0 0 0 #ff2d7866; }
+    70%  { box-shadow: 0 0 0 16px #ff2d7800; }
+    100% { box-shadow: 0 0 0 0 #ff2d7800; }
+  }
+  #pron-score-ring {
+    width: 100px; height: 100px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto; font-size: 28px; font-weight: 900;
+    font-family: 'Courier New', monospace;
+    border: 3px solid; transition: all .4s;
+  }
+</style>
+</head>
+<body>
+
+<div id="cursor-ring"></div>
+<div id="cursor-dot"></div>
+<div id="scanlines"></div>
+<div id="toast"></div>
+
+<div id="login-screen">
+  <div style="margin-bottom:36px;text-align:center;">
+    <div style="font-size:50px;font-family:'Courier New',monospace;font-weight:900;color:#00f5ff;letter-spacing:8px;text-shadow:0 0 30px #00f5ff;">LINGUA</div>
+    <div style="font-size:50px;font-family:'Courier New',monospace;font-weight:900;color:#ff2d78;letter-spacing:8px;text-shadow:0 0 30px #ff2d78;margin-top:-14px;">NOIR</div>
+    <div style="color:#333;font-size:11px;letter-spacing:4px;margin-top:10px;font-family:monospace;">FRENCH VOCABULARY SYSTEM</div>
+  </div>
+  <div class="login-box">
+    <div class="tab-row">
+      <button class="tab-btn active" id="tab-login" onclick="switchTab('login')">LOGIN</button>
+      <button class="tab-btn" id="tab-signup" onclick="switchTab('signup')">SIGN UP</button>
+    </div>
+    <div id="signup-name-wrap" style="display:none;" class="field-group">
+      <label class="field-label">YOUR NAME</label>
+      <input id="inp-name" class="field" type="text" placeholder="e.g. Arjun" />
+    </div>
+    <div class="field-group">
+      <label class="field-label">EMAIL</label>
+      <input id="inp-email" class="field" type="email" placeholder="you@email.com" />
+    </div>
+    <div class="field-group">
+      <label class="field-label">PASSWORD</label>
+      <input id="inp-pass" class="field" type="password" placeholder="Min 6 characters" onkeydown="if(event.key==='Enter')doAuth()" />
+    </div>
+    <div id="auth-err" class="err-msg" style="display:none;"></div>
+    <button class="glow-btn cyan full" onclick="doAuth()">ACCESS SYSTEM</button>
+    <div style="margin-top:18px;color:#2a2a3a;font-size:11px;text-align:center;font-family:monospace;">Cloud Synced · Offline Ready</div>
+  </div>
+</div>
+
+<div id="app" style="display:none;">
+  <div id="header">
+    <div class="logo" onclick="navTo('home')">
+      <span>LINGUA</span><span>NOIR</span>
+    </div>
+    <div class="right">
+      <span id="hdr-word-count" class="badge" style="background:#00f5ff18;color:#00f5ff;border:1px solid #00f5ff44;">0 WORDS</span>
+      <span id="hdr-username" class="user-name"></span>
+    </div>
+  </div>
+
+  <div id="main-content">
+
+    <div id="screen-home" class="screen active" style="padding:24px 20px;">
+      <div class="mb-20">
+        <div style="color:#555;font-size:12px;font-family:monospace;letter-spacing:3px;">WELCOME BACK,</div>
+        <div id="home-name" style="color:#00f5ff;font-size:26px;font-family:'Courier New',monospace;font-weight:900;text-shadow:0 0 20px #00f5ff66;"></div>
+      </div>
+      <div class="stat-grid" id="home-stats"></div>
+      <div class="sec-title mb-12">QUICK PRACTICE</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;" class="mb-24">
+        <button class="glow-btn cyan" style="padding:14px;border-radius:12px;" onclick="navTo('practice',{mode:'due'})">⚡ Due Now <span id="home-due-count"></span></button>
+        <button class="glow-btn pink"   style="padding:14px;border-radius:12px;" onclick="navTo('practice',{mode:'weak'})">💀 Weak Words <span id="home-weak-count"></span></button>
+        <button class="glow-btn green"  style="padding:14px;border-radius:12px;" onclick="navTo('practice',{mode:'random'})">🎲 Random</button>
+        <button class="glow-btn purple" style="padding:14px;border-radius:12px;" onclick="navTo('practice',{mode:'letter'})">🔤 By Letter</button>
+      </div>
+      <div class="sec-title">DUE FOR REVIEW</div>
+      <div id="home-due-list" class="word-card-wrap"></div>
+    </div>
+
+    <div id="screen-library" class="screen" style="padding:24px 20px;">
+      <div class="flex-center gap-10 mb-20" style="justify-content:space-between;">
+        <div style="color:#00f5ff;font-family:'Courier New',monospace;font-weight:900;font-size:20px;">LIBRARY <span id="lib-count" style="color:#333;"></span></div>
+        <button class="glow-btn green sm" onclick="openAddWord()">+ ADD</button>
+      </div>
+      <input id="lib-search" class="field mb-12" placeholder="🔍 Search words..." oninput="renderLibrary()" />
+      <div class="filter-row" id="lib-filters">
+        <button class="filter-btn active" data-filter="all" onclick="setFilter('all',this)">ALL</button>
+        <button class="filter-btn" data-filter="due"  onclick="setFilter('due',this)">DUE</button>
+        <button class="filter-btn" data-filter="weak" onclick="setFilter('weak',this)">WEAK</button>
+        <button class="filter-btn" data-filter="fav"  onclick="setFilter('fav',this)">FAV</button>
+        <button class="filter-btn" data-filter="new"  onclick="setFilter('new',this)">NEW</button>
+        <select id="lib-sort" class="field" style="padding:5px 10px;font-size:11px;max-width:90px;" onchange="renderLibrary()">
+          <option value="alpha">A→Z</option>
+          <option value="mastery">Mastery</option>
+          <option value="recent">Recent</option>
+          <option value="due">Due Date</option>
+        </select>
+      </div>
+      <div id="lib-list"></div>
+    </div>
+
+    <div id="screen-addword" class="screen" style="padding:24px 20px;">
+      <div class="flex-center gap-12 mb-24">
+        <button onclick="navTo('library')" style="background:none;border:none;color:#555;font-size:20px;">←</button>
+        <div id="addword-title" style="color:#00f5ff;font-family:'Courier New',monospace;font-weight:900;font-size:20px;">ADD WORD</div>
+      </div>
+      <div id="addword-success" class="success-msg" style="display:none;">✓ Saved! Add another...</div>
+      <div class="field-group">
+        <label class="field-label">FRENCH WORD *</label>
+        <input id="aw-french" class="field" placeholder="e.g. Bonjour" style="color:#00f5ff;font-weight:700;font-size:16px;" />
+      </div>
+      <div class="field-group">
+        <label class="field-label">ENGLISH MEANING *</label>
+        <input id="aw-english" class="field" placeholder="e.g. Hello / Good morning" />
+      </div>
+      <div class="field-group">
+        <label class="field-label">PRONUNCIATION (HINGLISH)</label>
+        <input id="aw-pron" class="field" placeholder="e.g. Bon-zhoor" style="color:#ffe600;font-style:italic;" />
+      </div>
+      <div class="field-group">
+        <label class="field-label">EXAMPLE SENTENCE</label>
+        <input id="aw-sentence" class="field" placeholder="e.g. Bonjour, comment allez-vous?" />
+      </div>
+      <div class="field-group">
+        <label class="field-label">NOTES</label>
+        <input id="aw-notes" class="field" placeholder="Any helpful notes..." />
+      </div>
+      <div class="field-group">
+        <label class="field-label">CATEGORY / TAG</label>
+        <input id="aw-cat" class="field" placeholder="e.g. Greetings, Travel, Food..." list="cat-list" />
+        <datalist id="cat-list"></datalist>
+      </div>
+      <div id="addword-err" class="err-msg" style="display:none;"></div>
+      <div class="flex gap-10" style="flex-wrap:wrap;">
+        <button class="glow-btn green" onclick="saveWord(false)">✓ SAVE</button>
+        <button class="glow-btn cyan"  id="save-another-btn" onclick="saveWord(true)">✓ SAVE + ANOTHER</button>
+        <button class="glow-btn grey"  onclick="navTo('library')">CANCEL</button>
+      </div>
+    </div>
+
+    <div id="screen-practice" class="screen" style="padding:24px 20px;">
+      <div class="flex-center gap-12 mb-24">
+        <button onclick="navTo('home')" style="background:none;border:none;color:#555;font-size:20px;">←</button>
+        <div style="color:#00f5ff;font-family:'Courier New',monospace;font-weight:900;font-size:20px;">PRACTICE</div>
+      </div>
+      <div class="sec-title">SELECT MODE</div>
+      <div id="mode-options" class="mb-20"></div>
+      <div id="letter-picker" style="display:none;" class="mb-20">
+        <div class="sec-title">SELECT LETTERS</div>
+        <div class="letter-grid" id="letter-grid"></div>
+        <div id="letter-count" style="color:#444;font-size:11px;font-family:monospace;margin-top:8px;"></div>
+      </div>
+      <div class="sec-title">DIRECTION</div>
+      <div class="flex gap-8 mb-24" id="dir-btns">
+        <button class="dir-btn active" data-dir="fr2en" onclick="setDir('fr2en',this)">🇫🇷 → 🇬🇧</button>
+        <button class="dir-btn" data-dir="en2fr" onclick="setDir('en2fr',this)">🇬🇧 → 🇫🇷</button>
+        <button class="dir-btn" data-dir="mixed" onclick="setDir('mixed',this)">🔀 Mixed</button>
+      </div>
+      <div id="session-pool-count" style="color:#555;font-size:12px;font-family:monospace;margin-bottom:16px;"></div>
+      <button class="glow-btn green full" style="padding:14px;" onclick="startSession()" id="start-btn">START SESSION ▶</button>
+    </div>
+
+    <div id="screen-session" class="screen" style="padding:16px 20px 24px;">
+      <div class="flex-center mb-18" style="justify-content:space-between;min-height:36px;" id="session-topnav">
+        <div id="exit-strip">
+          <button onclick="showExitConfirm()" id="exit-btn" style="background:none;border:1px solid #1e1e3a;color:#444;border-radius:8px;padding:6px 12px;font-family:monospace;font-size:11px;">← EXIT</button>
+        </div>
+        <div id="exit-confirm" style="display:none;align-items:center;gap:8px;">
+          <span style="color:#ff2d78;font-family:monospace;font-size:12px;">Exit session?</span>
+          <button onclick="endSession()" style="background:#ff2d7822;border:1px solid #ff2d7866;color:#ff2d78;border-radius:7px;padding:5px 12px;font-family:monospace;font-weight:700;font-size:11px;">YES, EXIT</button>
+          <button onclick="hideExitConfirm()" style="background:#1a1a2e;border:1px solid #333;color:#666;border-radius:7px;padding:5px 12px;font-family:monospace;font-weight:700;font-size:11px;">CANCEL</button>
+        </div>
+        <button id="skip-btn" onclick="skipCard()" style="background:none;border:1px solid #1e1e3a;color:#444;border-radius:8px;padding:6px 14px;font-family:monospace;font-size:11px;">SKIP →</button>
+      </div>
+      <div class="mb-20">
+        <div class="flex mb-8" style="justify-content:space-between;">
+          <span id="sess-counter" style="color:#444;font-size:11px;font-family:monospace;"></span>
+          <span id="sess-score"   style="color:#444;font-size:11px;font-family:monospace;"></span>
+        </div>
+        <div id="session-prog-wrap"><div id="session-prog-fill" style="width:0%;"></div></div>
+      </div>
+      
+      <div id="practice-card">
+        <div id="card-dir-label" style="color:#444;font-size:10px;letter-spacing:3px;font-family:monospace;margin-bottom:16px;"></div>
+        <div id="card-question" style="font-size:30px;font-weight:900;font-family:'Courier New',monospace;color:#00f5ff;margin-bottom:8px;text-shadow:0 0 20px #00f5ff66;line-height:1.2;"></div>
+        <div id="card-pron" style="color:#ffe60099;font-size:14px;font-style:italic;margin-bottom:8px;"></div>
+        
+        <div class="flex-center" style="justify-content:center; gap:20px; margin-bottom:8px;">
+            <button id="tts-btn" onclick="speakCard()" style="background:none;border:none;color:#00f5ff;font-size:24px;">🔊</button>
+            <button id="prac-mic-btn" onclick="pracPronounce()" style="background:none;border:none;color:#bf5fff;font-size:24px;">🎤</button>
+        </div>
+        
+        <div id="card-reveal" style="display:none;"></div>
+      </div>
+
+      <div id="answer-area" class="flex gap-10 mb-16">
+        <input id="answer-input" class="field" placeholder="Type answer..." onkeydown="if(event.key==='Enter')checkAnswer()" style="flex:1;font-size:15px;" />
+        <button class="glow-btn cyan" onclick="checkAnswer()">CHECK</button>
+      </div>
+      <div id="grade-area" style="display:none;">
+        <div style="color:#444;font-size:10px;letter-spacing:2px;font-family:monospace;text-align:center;margin-bottom:10px;">HOW WELL DID YOU KNOW IT?</div>
+        <div class="grade-grid" id="grade-btns"></div>
+      </div>
+    </div>
+
+    <div id="screen-complete" class="screen" style="padding:40px 20px;text-align:center;">
+      <div id="complete-emoji" style="font-size:60px;margin-bottom:16px;"></div>
+      <div style="color:#00f5ff;font-family:'Courier New',monospace;font-weight:900;font-size:28px;">SESSION COMPLETE</div>
+      <div class="flex mt-24 mb-24" style="justify-content:center;gap:28px;">
+        <div><div id="comp-correct" style="font-size:32px;font-weight:900;font-family:monospace;color:#39ff14;"></div><div style="color:#555;font-size:11px;font-family:monospace;">CORRECT</div></div>
+        <div><div id="comp-wrong"   style="font-size:32px;font-weight:900;font-family:monospace;color:#ff2d78;"></div><div style="color:#555;font-size:11px;font-family:monospace;">WRONG</div></div>
+        <div><div id="comp-pct"     style="font-size:32px;font-weight:900;font-family:monospace;color:#ffe600;"></div><div style="color:#555;font-size:11px;font-family:monospace;">ACCURACY</div></div>
+      </div>
+      <button class="glow-btn cyan" onclick="navTo('practice')">← BACK</button>
+    </div>
+
+    <div id="screen-weak" class="screen" style="padding:24px 20px;">
+      <div style="color:#ff2d78;font-family:'Courier New',monospace;font-weight:900;font-size:20px;margin-bottom:6px;">💀 WEAK WORDS</div>
+      <div id="weak-subtitle" style="color:#444;font-size:12px;font-family:monospace;margin-bottom:18px;"></div>
+      <button class="glow-btn pink full mb-20" style="padding:13px;" onclick="navTo('practice',{mode:'weak'})">🎯 PRACTICE ALL WEAK WORDS</button>
+      <div id="weak-list"></div>
+    </div>
+
+    <div id="screen-stats" class="screen" style="padding:24px 20px;">
+      <div style="color:#00f5ff;font-family:'Courier New',monospace;font-weight:900;font-size:20px;margin-bottom:20px;">📊 STATISTICS</div>
+      <div class="stat-grid" id="stats-top"></div>
+      <div class="sec-title">MASTERY DISTRIBUTION</div>
+      <div id="mastery-dist" class="mb-24"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+        <div>
+          <div style="color:#ff2d78;font-size:10px;letter-spacing:2px;font-family:monospace;margin-bottom:10px;">HARDEST</div>
+          <div id="hardest-list"></div>
+        </div>
+        <div>
+          <div style="color:#39ff14;font-size:10px;letter-spacing:2px;font-family:monospace;margin-bottom:10px;">STRONGEST</div>
+          <div id="strongest-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="screen-settings" class="screen" style="padding:24px 20px;">
+      <div style="color:#00f5ff;font-family:'Courier New',monospace;font-weight:900;font-size:20px;margin-bottom:24px;">⚙ SETTINGS</div>
+      <div style="background:#0a0a18;border:1px solid #1e1e3a;border-radius:14px;padding:4px 16px;margin-bottom:18px;">
+        <div class="setting-row">
+          <span class="setting-label">Speech Rate</span>
+          <div class="flex-center gap-10">
+            <input type="range" min="0.5" max="1.5" step="0.1" id="set-rate" oninput="document.getElementById('rate-val').textContent=this.value+'x'" />
+            <span id="rate-val" style="color:#00f5ff;font-family:monospace;font-size:12px;min-width:34px;"></span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">Typo Tolerance</span>
+          <div class="flex-center gap-10">
+            <input type="range" min="0.6" max="1.0" step="0.05" id="set-typo" oninput="document.getElementById('typo-val').textContent=Math.round(this.value*100)+'%'" />
+            <span id="typo-val" style="color:#00f5ff;font-family:monospace;font-size:12px;min-width:34px;"></span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">HARD → days</span>
+          <input type="number" id="set-hard" min="1" max="30" style="color:#ff2d78;" />
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">GOOD → days</span>
+          <input type="number" id="set-good" min="1" max="30" style="color:#ffe600;" />
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">EASY → days</span>
+          <input type="number" id="set-easy" min="1" max="90" style="color:#39ff14;" />
+        </div>
+      </div>
+      <button class="glow-btn cyan full mb-12" onclick="saveSettings()">SAVE SETTINGS</button>
+
+      <div class="sec-title mt-20">DATA</div>
+      <div class="flex gap-10 flex-wrap mb-12">
+        <button class="glow-btn green sm" onclick="exportCSV()">⬇ EXPORT CSV</button>
+        <button class="glow-btn yellow sm" onclick="document.getElementById('import-file').click()">⬆ IMPORT CSV</button>
+        <input type="file" id="import-file" accept=".csv,.json" style="display:none;" onchange="importCSV(this)" />
+      </div>
+
+      <div class="sec-title mt-20">ACCOUNT</div>
+      <div style="background:#0a0a18;border:1px solid #1e1e3a;border-radius:12px;padding:12px 16px;margin-bottom:14px;">
+        <div style="color:#555;font-size:12px;font-family:monospace;">Logged in as</div>
+        <div id="set-username" style="color:#00f5ff;font-family:monospace;font-weight:700;"></div>
+        <div id="set-email"    style="color:#333;font-size:11px;font-family:monospace;"></div>
+      </div>
+      <button class="glow-btn pink full" onclick="logout()">LOGOUT</button>
+    </div>
+
+  </div><div id="bottom-nav">
+    <button data-nav="home"     onclick="navTo('home')"     class="active"><span class="nav-icon">⌂</span>Home</button>
+    <button data-nav="library"  onclick="navTo('library')"              ><span class="nav-icon">📖</span>Library</button>
+    <button data-nav="practice" onclick="navTo('practice')"             ><span class="nav-icon">⚡</span>Practice</button>
+    <button data-nav="weak"     onclick="navTo('weak')"                 ><span class="nav-icon">💀</span>Weak</button>
+    <button data-nav="stats"    onclick="navTo('stats')"                ><span class="nav-icon">📊</span>Stats</button>
+    <button data-nav="settings" onclick="navTo('settings')"             ><span class="nav-icon">⚙</span>Settings</button>
+  </div>
+</div><div id="pron-modal">
+  <div id="pron-box">
+    <button onclick="closePronCheck()" style="position:absolute;top:14px;right:16px;background:none;border:none;color:#444;font-size:20px;line-height:1;">✕</button>
+    <div style="color:#bf5fff;font-family:'Courier New',monospace;font-weight:900;font-size:16px;letter-spacing:2px;margin-bottom:4px;">🎤 PRONUNCIATION CHECK</div>
+    <div style="color:#444;font-size:11px;font-family:monospace;margin-bottom:20px;">Speak the French word aloud</div>
+    <div style="text-align:center;margin-bottom:20px;">
+      <div id="pron-word" style="color:#00f5ff;font-size:28px;font-family:'Courier New',monospace;font-weight:900;text-shadow:0 0 20px #00f5ff66;"></div>
+      <div id="pron-hint" style="color:#ffe60088;font-size:13px;font-style:italic;margin-top:6px;"></div>
+      <div id="pron-english" style="color:#555;font-size:12px;margin-top:4px;font-family:monospace;"></div>
+      <button onclick="pronSpeak()" style="margin-top:10px;background:none;border:none;color:#00f5ff;font-size:18px;">🔊 Hear it</button>
+    </div>
+    <div style="text-align:center;margin-bottom:20px;">
+      <button id="pron-mic-btn" onclick="togglePronRec()">🎤</button>
+      <div id="pron-status" style="color:#444;font-size:12px;font-family:monospace;margin-top:10px;min-height:18px;"></div>
+    </div>
+    <div id="pron-result" style="display:none;text-align:center;">
+      <div id="pron-score-ring"></div>
+      <div id="pron-heard" style="color:#888;font-size:13px;font-family:monospace;margin-top:12px;"></div>
+      <div id="pron-verdict" style="font-family:'Courier New',monospace;font-weight:900;font-size:14px;margin-top:8px;letter-spacing:1px;"></div>
+      <div id="pron-tip" style="color:#555;font-size:11px;margin-top:6px;line-height:1.5;"></div>
+      <button class="glow-btn purple" style="margin-top:16px;" onclick="resetPronCheck()">↺ TRY AGAIN</button>
+    </div>
+    <div id="pron-no-support" style="display:none;text-align:center;padding:16px;">
+      <div style="font-size:32px;margin-bottom:10px;">⚠️</div>
+      <div style="color:#ffe600;font-family:monospace;font-size:13px;">Speech recognition requires Chrome or Edge browser.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// FIREBASE CONFIGURATION (INJECTED)
+// ═══════════════════════════════════════════════════════
+const firebaseConfig = {
+  apiKey: "AIzaSyBtrs1wmyhU7GwQ-1kTxWViLQwlUc47BPA",
+  authDomain: "lingua-noir.firebaseapp.com",
+  projectId: "lingua-noir",
+  storageBucket: "lingua-noir.firebasestorage.app",
+  messagingSenderId: "230975434148",
+  appId: "1:230975434148:web:251c41ae6663e973bbe531",
+  measurementId: "G-SW71Y7Q8TP"
+};
+
+// Initialize Firebase
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+// Enable offline persistence for instant loading & resilience
+db.enablePersistence().catch(err => {
+    console.error("Firebase persistence error:", err.code);
+});
+
+// ═══════════════════════════════════════════════════════
+// CURSOR & TOAST
+// ═══════════════════════════════════════════════════════
+const ring = document.getElementById('cursor-ring');
+const dot  = document.getElementById('cursor-dot');
+document.addEventListener('mousemove', e => {
+  ring.style.left = dot.style.left = e.clientX + 'px';
+  ring.style.top  = dot.style.top  = e.clientY + 'px';
+});
+document.addEventListener('mousedown', () => ring.classList.add('clicked'));
+document.addEventListener('mouseup',   () => ring.classList.remove('clicked'));
+
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// ═══════════════════════════════════════════════════════
+// LOCAL STORAGE (Fallback for streaks / daily states)
+// ═══════════════════════════════════════════════════════
+const PFX = 'ln_';
+function store(k, v) { try { localStorage.setItem(PFX+k, JSON.stringify(v)); } catch {} }
+function get(k, d)   { try { const v = localStorage.getItem(PFX+k); return v !== null ? JSON.parse(v) : d; } catch { return d; } }
+
+// ═══════════════════════════════════════════════════════
+// SM-2 ALGORITHM
+// ═══════════════════════════════════════════════════════
+function sm2(card, quality) {
+  let { easeFactor=2.5, interval=0, repetitions=0 } = card;
+  const EF = Math.max(1.3, easeFactor + 0.1 - (3-quality)*(0.08+(3-quality)*0.02));
+  let next;
+  if (quality===0)          { repetitions=0; next=1; }
+  else if (quality===1)     { next=Math.max(1,Math.round(interval*1.2)); repetitions++; }
+  else if (repetitions===0) { next=1; repetitions=1; }
+  else if (repetitions===1) { next=3; repetitions=2; }
+  else                      { next=Math.round(interval*EF); repetitions++; }
+  const d = new Date(); d.setDate(d.getDate()+next);
+  return { easeFactor:EF, interval:next, repetitions,
+           nextReview:d.toISOString(), lastReviewed:new Date().toISOString() };
+}
+
+// ═══════════════════════════════════════════════════════
+// SIMILARITY
+// ═══════════════════════════════════════════════════════
+function editSim(a, b) {
+  a=a.toLowerCase().trim(); b=b.toLowerCase().trim();
+  if (a===b) return 1;
+  const [lg,sh] = a.length>b.length ? [a,b] : [b,a];
+  const m=lg.length, n=sh.length;
+  const dp = Array.from({length:m+1}, (_,i) => Array.from({length:n+1}, (_,j)=> i===0?j:j===0?i:0));
+  for(let i=1;i<=m;i++) for(let j=1;j<=n;j++)
+    dp[i][j] = lg[i-1]===sh[j-1] ? dp[i-1][j-1] : 1+Math.min(dp[i-1][j],dp[i][j-1],dp[i-1][j-1]);
+  return (m - dp[m][n]) / m;
+}
+
+function similarity(userAns, correct) {
+  const alts = correct.split(/[\/,]/).map(s=>s.trim()).filter(Boolean);
+  return Math.max(...alts.map(alt => editSim(userAns, alt)));
+}
+
+// ═══════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════
+function masteryPct(w) {
+  const t = (w.correct||0)+(w.incorrect||0);
+  return t===0 ? 0 : Math.round((w.correct||0)/t*100);
+}
+function isDue(w) { return !w.nextReview || new Date(w.nextReview) <= new Date(); }
+function isWeak(w) { return (w.incorrect||0)>(w.correct||0) || (w.confidence||0)<40; }
+function masteryColor(pct) { return pct>=80?'#39ff14':pct>=50?'#ffe600':pct>=25?'#ff2d78':'#555'; }
+
+function getDue(words)  { return words.filter(isDue); }
+function getWeak(words) { return [...words].filter(isWeak).sort((a,b)=>(b.incorrect||0)-(a.incorrect||0)); }
+
+function shuffle(arr) {
+  const a=[...arr];
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
+  return a;
+}
+
+function buildPool(mode, letterFilter) {
+  let pool = [...words];
+  if (letterFilter && letterFilter.length>0)
+    pool = pool.filter(w => letterFilter.some(l => w.french.toLowerCase().startsWith(l.toLowerCase())));
+  if (mode==='due')   pool = getDue(pool);
+  if (mode==='weak')  pool = getWeak(pool).slice(0,20);
+  pool = shuffle(pool).slice(0,20);
+  return pool;
+}
+
+function masteryBar(pct, h=4) {
+  const c = masteryColor(pct);
+  return `<div class="mastery-wrap" style="height:${h}px;"><div class="mastery-fill" style="width:${pct}%;background:${c};box-shadow:0 0 6px ${c};"></div></div>`;
+}
+
+function badge(text, color) {
+  return `<span class="badge" style="background:${color}22;color:${color};border:1px solid ${color}55;">${text}</span>`;
+}
+
+// ═══════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════
+let currentUser = null;
+let words = [];
+let settings = {};
+let currentFilter = 'all';
+let currentSort   = 'alpha';
+let editingWordId = null;
+let sessionPool   = [];
+let sessionIdx    = 0;
+let sessionStats  = {correct:0, wrong:0, total:0};
+let sessionDir    = 'fr2en';
+let currentCardDir = 'fr2en';
+let sessionMode   = 'due';
+let selectedLetters = [];
+let selectedMode  = 'due';
+let selectedDir   = 'fr2en';
+let confirmExitShowing = false;
+
+const DEMO_WORDS = [
+  {id:'d1',french:'Bonjour',english:'Hello / Good morning',pronunciation:'Bon-zhoor',category:'Greetings',correct:5,incorrect:1,confidence:80,interval:7,repetitions:3,easeFactor:2.5,nextReview:new Date(Date.now()-86400000).toISOString(),lastReviewed:new Date(Date.now()-7*86400000).toISOString(),favorite:false,sentence:'Bonjour, comment allez-vous?',notes:'',dateAdded:new Date(Date.now()-30*86400000).toISOString()}
+];
+
+// ═══════════════════════════════════════════════════════
+// AUTH & CLOUD SYNC
+// ═══════════════════════════════════════════════════════
+let authTab = 'login';
+function switchTab(t) {
+  authTab = t;
+  document.getElementById('tab-login').classList.toggle('active', t==='login');
+  document.getElementById('tab-signup').classList.toggle('active', t==='signup');
+  document.getElementById('signup-name-wrap').style.display = t==='signup'?'block':'none';
+  document.querySelector('.glow-btn.cyan.full').textContent = t==='login'?'ACCESS SYSTEM':'CREATE ACCOUNT';
+  document.getElementById('auth-err').style.display='none';
+}
+
+async function doAuth() {
+  const email = document.getElementById('inp-email').value.trim();
+  const pass  = document.getElementById('inp-pass').value.trim();
+  const name  = document.getElementById('inp-name').value.trim();
+  const errEl = document.getElementById('auth-err');
+  const showErr = msg => { errEl.textContent='⚠ '+msg; errEl.style.display='block'; };
+  errEl.style.display = 'none';
+
+  if (!email || !pass) return showErr('Email and password required.');
+
+  try {
+    if (authTab==='login') {
+      await auth.signInWithEmailAndPassword(email, pass);
+    } else {
+      if (!name) return showErr('Name is required for signup.');
+      if (pass.length<6) return showErr('Password must be 6+ characters.');
+      const cred = await auth.createUserWithEmailAndPassword(email, pass);
+      await cred.user.updateProfile({ displayName: name });
+      
+      // Init Database for new user
+      await db.collection('users').doc(cred.user.uid).set({
+        name: name,
+        email: email,
+        words: DEMO_WORDS,
+        settings: {speechRate:0.9, typoTolerance:0.8, hardDays:2, goodDays:4, easyDays:7}
+      });
+    }
+  } catch(e) {
+    showErr(e.message);
+  }
+}
+
+async function loadUserData(user) {
+  currentUser = { uid: user.uid, email: user.email, name: user.displayName || 'User' };
+  document.getElementById('hdr-username').textContent = currentUser.name;
+
+  try {
+    const doc = await db.collection('users').doc(user.uid).get();
+    if (doc.exists) {
+      const data = doc.data();
+      words = data.words || [];
+      settings = data.settings || {speechRate:0.9, typoTolerance:0.8, hardDays:2, goodDays:4, easyDays:7};
+    } else {
+      words = [...DEMO_WORDS];
+      settings = {speechRate:0.9, typoTolerance:0.8, hardDays:2, goodDays:4, easyDays:7};
+    }
+    
+    initSettingsUI();
+    document.getElementById('login-screen').style.display='none';
+    document.getElementById('app').style.display='block';
+    navTo('home');
+  } catch (e) {
+    console.error("Error fetching data:", e);
+    toast("Database sync error.");
+  }
+}
+
+function logout() {
+  if (!confirm('Log out?')) return;
+  auth.signOut().then(() => {
+    currentUser = null;
+    words = [];
+    document.getElementById('app').style.display='none';
+    document.getElementById('login-screen').style.display='flex';
+    document.getElementById('inp-email').value='';
+    document.getElementById('inp-pass').value='';
+  });
+}
+
+function saveWords() {
+  // Sync to Firestore instantly
+  if (currentUser) {
+    db.collection('users').doc(currentUser.uid).update({ words: words }).catch(console.error);
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════════════════════
+const ALL_SCREENS = ['home','library','addword','practice','session','complete','weak','stats','settings'];
+
+function navTo(id, opts={}) {
+  ALL_SCREENS.forEach(s => {
+    const el = document.getElementById('screen-'+s);
+    if (el) { el.classList.remove('active'); }
+  });
+  const target = document.getElementById('screen-'+id);
+  if (target) target.classList.add('active');
+
+  const showNav = !['session','complete','addword'].includes(id);
+  document.getElementById('bottom-nav').style.display = showNav?'flex':'none';
+  const mc = document.getElementById('main-content');
+  mc.classList.toggle('no-nav', !showNav);
+
+  document.querySelectorAll('#bottom-nav button').forEach(b => {
+    b.classList.toggle('active', b.dataset.nav===id);
+  });
+
+  if (id==='home')     renderHome();
+  if (id==='library')  renderLibrary();
+  if (id==='practice') initPracticeSetup(opts.mode||'due');
+  if (id==='weak')     renderWeak();
+  if (id==='stats')    renderStats();
+  if (id==='settings') renderSettings();
+  if (id==='addword')  { editingWordId=null; openAddWord(); }
+
+  window.scrollTo(0,0);
+}
+
+// ═══════════════════════════════════════════════════════
+// WORD HELPERS
+// ═══════════════════════════════════════════════════════
+function updateWord(w) { words = words.map(x=>x.id===w.id?w:x); saveWords(); }
+
+function deleteWord(id) {
+  if (!confirm('Delete this word?')) return;
+  words = words.filter(w=>w.id!==id);
+  saveWords();
+  renderLibrary();
+  toast('Word deleted');
+}
+
+function toggleFav(id) {
+  const w = words.find(x=>x.id===id);
+  if (!w) return;
+  updateWord({...w, favorite:!w.favorite});
+  renderLibrary();
+}
+
+// ═══════════════════════════════════════════════════════
+// UI RENDERING FUNCTIONS
+// ═══════════════════════════════════════════════════════
+function renderHome() {
+  document.getElementById('home-name').textContent = (currentUser?.name||'').toUpperCase();
+  const due  = getDue(words);
+  const weak = getWeak(words);
+  const avg  = words.length ? Math.round(words.reduce((a,w)=>a+masteryPct(w),0)/words.length) : 0;
+  
+  // Kept streak tracking local to specific device
+  const streak = get('streak_'+currentUser.email, 0);
+  const todayR = get('today_reviews_'+currentUser.email, 0);
+
+  document.getElementById('home-due-count').textContent  = `(${due.length})`;
+  document.getElementById('home-weak-count').textContent = `(${weak.length})`;
+  document.getElementById('hdr-word-count').textContent  = words.length+' WORDS';
+
+  const stats = [
+    {label:'TOTAL WORDS', value:words.length, color:'#00f5ff'},
+    {label:'DUE TODAY',   value:due.length,   color:due.length>0?'#ffe600':'#39ff14'},
+    {label:'WEAK WORDS',  value:weak.length,  color:weak.length>5?'#ff2d78':'#39ff14'},
+    {label:'AVG MASTERY', value:avg+'%',      color:avg>=70?'#39ff14':'#ffe600'},
+    {label:'STREAK 🔥',   value:streak,       color:'#ff2d78'},
+    {label:'TODAY',       value:todayR+' done',color:'#bf5fff'},
+  ];
+  document.getElementById('home-stats').innerHTML = stats.map(s=>`
+    <div class="stat-box" style="border-color:${s.color}33;">
+      <div class="stat-label">${s.label}</div>
+      <div class="stat-val" style="color:${s.color};text-shadow:0 0 12px ${s.color}66;">${s.value}</div>
+    </div>`).join('');
+
+  const dueList = document.getElementById('home-due-list');
+  if (due.length===0) {
+    dueList.innerHTML = `<div style="color:#333;font-family:monospace;font-size:13px;padding:12px 0;">✓ All caught up — no reviews due!</div>`;
+  } else {
+    dueList.innerHTML = due.slice(0,4).map(w=>`
+      <div class="card flex-center gap-10" style="cursor:pointer;" onclick="navTo('practice',{mode:'due'})">
+        <div style="flex:1;">
+          <span style="color:#00f5ff;font-family:monospace;font-weight:700;">${w.french}</span>
+          <span style="color:#555;font-size:12px;margin-left:10px;">${w.english}</span>
+        </div>
+        ${masteryBar(masteryPct(w))}
+      </div>`).join('');
+  }
+}
+
+function setFilter(f, el) {
+  currentFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  el.classList.add('active');
+  renderLibrary();
+}
+
+function renderLibrary() {
+  const search = document.getElementById('lib-search').value.toLowerCase();
+  const sort   = document.getElementById('lib-sort').value;
+  let filtered = [...words];
+  if (search) filtered = filtered.filter(w=>w.french.toLowerCase().includes(search)||w.english.toLowerCase().includes(search)||w.pronunciation.toLowerCase().includes(search));
+  if (currentFilter==='due')  filtered = getDue(filtered);
+  if (currentFilter==='weak') filtered = filtered.filter(w=>masteryPct(w)<30);
+  if (currentFilter==='fav')  filtered = filtered.filter(w=>w.favorite);
+  if (currentFilter==='new')  filtered = filtered.filter(w=>!w.correct&&!w.incorrect);
+  if (sort==='alpha')   filtered.sort((a,b)=>a.french.localeCompare(b.french));
+  if (sort==='mastery') filtered.sort((a,b)=>masteryPct(a)-masteryPct(b));
+  if (sort==='recent')  filtered.sort((a,b)=>new Date(b.dateAdded)-new Date(a.dateAdded));
+  if (sort==='due')     filtered.sort((a,b)=>new Date(a.nextReview||0)-new Date(b.nextReview||0));
+
+  document.getElementById('lib-count').textContent = `(${words.length})`;
+
+  const container = document.getElementById('lib-list');
+  if (filtered.length===0) {
+    container.innerHTML = `<div class="empty-state"><div class="empty-icon">✨</div>No words found. Add some!</div>`;
+    return;
+  }
+  const groups = {};
+  filtered.forEach(w=>{const l=(w.french[0]||'#').toUpperCase(); if(!groups[l]) groups[l]=[]; groups[l].push(w);});
+  container.innerHTML = Object.keys(groups).sort().map(letter=>`
+    <div class="letter-group">
+      <div class="letter-heading">${letter}</div>
+      <div class="word-card-wrap">${groups[letter].map(w=>wordCard(w)).join('')}</div>
+    </div>`).join('');
+
+  const cats = [...new Set(words.map(w=>w.category).filter(Boolean))];
+  document.getElementById('cat-list').innerHTML = cats.map(c=>`<option value="${esc(c)}">`).join('');
+}
+
+function wordCard(w) {
+  const pct = masteryPct(w);
+  const due = isDue(w);
+  const wk  = pct<30 && ((w.correct||0)+(w.incorrect||0))>0;
+  return `
+  <div class="card" style="${due?'border-color:#00f5ff44;':''}" onclick="toggleWordExpand('${w.id}')">
+    <div class="flex-center gap-10">
+      <div style="flex:1;">
+        <div class="flex-center gap-8" style="flex-wrap:wrap;margin-bottom:4px;">
+          <span style="color:#00f5ff;font-family:monospace;font-weight:700;font-size:15px;">${esc(w.french)}</span>
+          ${w.favorite?'<span style="color:#ff2d78;font-size:12px;">♥</span>':''}
+          ${due?badge('DUE','#39ff14'):''}
+          ${wk?badge('WEAK','#ff2d78'):''}
+          ${w.category?badge(esc(w.category),'#bf5fff'):''}
+        </div>
+        <div style="color:#aaa;font-size:13px;">${esc(w.english)}</div>
+        <div style="color:#ffe60099;font-size:11px;font-style:italic;margin-top:2px;">/${esc(w.pronunciation)}/</div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;min-width:80px;">
+        <div class="flex-center gap-6" style="width:100%;">
+          ${masteryBar(pct)}
+          <span style="color:${masteryColor(pct)};font-size:11px;font-family:monospace;min-width:32px;text-align:right;">${pct}%</span>
+        </div>
+        <span style="color:#333;font-size:10px;">${w.nextReview?'Next: '+new Date(w.nextReview).toLocaleDateString():'New'}</span>
+      </div>
+    </div>
+    <div class="word-detail" id="detail-${w.id}">
+      ${w.sentence?`<div style="color:#666;font-size:12px;font-style:italic;margin-bottom:6px;">"${esc(w.sentence)}"</div>`:''}
+      ${w.notes?`<div style="color:#555;font-size:11px;margin-bottom:10px;">📝 ${esc(w.notes)}</div>`:''}
+      <div class="flex gap-8" style="flex-wrap:wrap;">
+        <button class="glow-btn green sm"  onclick="event.stopPropagation();practiceWord('${w.id}')">▶ Practice</button>
+        <button class="glow-btn cyan sm"   onclick="event.stopPropagation();openEditWord('${w.id}')">✎ Edit</button>
+        <button class="glow-btn pink sm"   onclick="event.stopPropagation();toggleFav('${w.id}')">${w.favorite?'♥ Unfav':'♡ Fav'}</button>
+        <button class="glow-btn purple sm" onclick="event.stopPropagation();openPronCheck('${w.id}')">🎤 Pronounce</button>
+        <button class="glow-btn red sm"    onclick="event.stopPropagation();deleteWord('${w.id}')">✕ Delete</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function toggleWordExpand(id) {
+  const d = document.getElementById('detail-'+id);
+  if (d) d.classList.toggle('open');
+}
+
+function practiceWord(id) {
+  const w = words.find(x=>x.id===id);
+  if (!w) return;
+  sessionPool  = [w];
+  sessionIdx   = 0;
+  sessionStats = {correct:0,wrong:0,total:0};
+  sessionDir   = 'fr2en';
+  confirmExitShowing = false;
+
+  ALL_SCREENS.forEach(s=>{const el=document.getElementById('screen-'+s);if(el)el.classList.remove('active');});
+  document.getElementById('screen-session').classList.add('active');
+  document.getElementById('bottom-nav').style.display='none';
+  document.getElementById('main-content').classList.remove('no-nav');
+  window.scrollTo(0,0);
+  renderCard();
+}
+
+function openAddWord() {
+  editingWordId = null;
+  document.getElementById('addword-title').textContent = 'ADD WORD';
+  document.getElementById('save-another-btn').style.display = 'inline-block';
+  ['french','english','pron','sentence','notes','cat'].forEach(f=>document.getElementById('aw-'+f).value='');
+  document.getElementById('addword-err').style.display='none';
+  document.getElementById('addword-success').style.display='none';
+  const cats=[...new Set(words.map(w=>w.category).filter(Boolean))];
+  document.getElementById('cat-list').innerHTML=cats.map(c=>`<option value="${esc(c)}">`).join('');
+  
+  ALL_SCREENS.forEach(s=>{const el=document.getElementById('screen-'+s);if(el)el.classList.remove('active');});
+  document.getElementById('screen-addword').classList.add('active');
+  document.getElementById('bottom-nav').style.display='none';
+  document.getElementById('main-content').classList.add('no-nav');
+  window.scrollTo(0,0);
+}
+
+function openEditWord(id) {
+  const w = words.find(x=>x.id===id);
+  if (!w) return;
+  editingWordId = id;
+  document.getElementById('addword-title').textContent = 'EDIT WORD';
+  document.getElementById('save-another-btn').style.display = 'none';
+  document.getElementById('aw-french').value   = w.french;
+  document.getElementById('aw-english').value  = w.english;
+  document.getElementById('aw-pron').value     = w.pronunciation||'';
+  document.getElementById('aw-sentence').value = w.sentence||'';
+  document.getElementById('aw-notes').value    = w.notes||'';
+  document.getElementById('aw-cat').value      = w.category||'';
+  document.getElementById('addword-err').style.display='none';
+  document.getElementById('addword-success').style.display='none';
+  
+  ALL_SCREENS.forEach(s=>{const el=document.getElementById('screen-'+s);if(el)el.classList.remove('active');});
+  document.getElementById('screen-addword').classList.add('active');
+  document.getElementById('bottom-nav').style.display='none';
+  document.getElementById('main-content').classList.add('no-nav');
+  window.scrollTo(0,0);
+}
+
+function saveWord(andAnother) {
+  const french  = document.getElementById('aw-french').value.trim();
+  const english = document.getElementById('aw-english').value.trim();
+  const pron    = document.getElementById('aw-pron').value.trim();
+  const sentence= document.getElementById('aw-sentence').value.trim();
+  const notes   = document.getElementById('aw-notes').value.trim();
+  const cat     = document.getElementById('aw-cat').value.trim();
+  const errEl   = document.getElementById('addword-err');
+
+  errEl.style.display='none';
+  if (!french||!english) { errEl.textContent='⚠ French and English are required.'; errEl.style.display='block'; return; }
+  if (!editingWordId && words.find(w=>w.french.toLowerCase()===french.toLowerCase())) {
+    errEl.textContent='⚠ This word already exists!'; errEl.style.display='block'; return;
+  }
+  const now = new Date().toISOString();
+  const existing = editingWordId ? words.find(w=>w.id===editingWordId) : null;
+  const entry = {
+    id: existing?.id||'w'+Date.now(),
+    french, english,
+    pronunciation: pron,
+    sentence, notes, category: cat,
+    dateAdded: existing?.dateAdded||now,
+    correct:   existing?.correct||0,
+    incorrect: existing?.incorrect||0,
+    confidence:existing?.confidence||0,
+    easeFactor:existing?.easeFactor||2.5,
+    interval:  existing?.interval||0,
+    repetitions:existing?.repetitions||0,
+    nextReview:existing?.nextReview||now,
+    lastReviewed:existing?.lastReviewed||null,
+    favorite:  existing?.favorite||false,
+  };
+  if (existing) words = words.map(w=>w.id===entry.id?entry:w);
+  else words.push(entry);
+  
+  saveWords(); // Sends update to Firestore
+  document.getElementById('hdr-word-count').textContent = words.length+' WORDS';
+
+  if (andAnother) {
+    editingWordId=null;
+    ['french','english','pron','sentence','notes'].forEach(f=>document.getElementById('aw-'+f).value='');
+    const s=document.getElementById('addword-success');s.style.display='block';
+    setTimeout(()=>s.style.display='none',2000);
+    document.getElementById('aw-french').focus();
+  } else {
+    navTo('library');
+    toast('Word saved!');
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// PRACTICE SETUP
+// ═══════════════════════════════════════════════════════
+const MODES = [
+  {id:'due',    label:'⚡ Due Today',  color:'#ffe600', desc:'Words scheduled for review'},
+  {id:'weak',   label:'💀 Weak Words', color:'#ff2d78', desc:'Your hardest words'},
+  {id:'random', label:'🎲 Random',     color:'#39ff14', desc:'Shuffle all words'},
+  {id:'letter', label:'🔤 By Letter',  color:'#bf5fff', desc:'Choose starting letters'},
+  {id:'all',    label:'📚 Full Review',color:'#00f5ff', desc:'Practice all words'},
+];
+
+function initPracticeSetup(mode) {
+  selectedMode = mode||'due';
+  selectedDir  = 'fr2en';
+  selectedLetters = [];
+
+  document.getElementById('mode-options').innerHTML = MODES.map(m=>`
+    <div class="mode-option ${selectedMode===m.id?'selected':''}" id="mode-opt-${m.id}"
+         style="${selectedMode===m.id?`background:${m.color}22;border-color:${m.color}88;`:''}"
+         onclick="selectMode('${m.id}')">
+      <div>
+        <div style="color:${selectedMode===m.id?m.color:'#888'};font-family:monospace;font-weight:700;">${m.label}</div>
+        <div style="color:#444;font-size:11px;margin-top:2px;">${m.desc}</div>
+      </div>
+      ${selectedMode===m.id?`<span style="color:${m.color};font-size:18px;">●</span>`:''}
+    </div>`).join('');
+
+  renderLetterPicker();
+  document.getElementById('letter-picker').style.display = selectedMode==='letter'?'block':'none';
+  document.querySelectorAll('.dir-btn').forEach(b=>{ b.classList.toggle('active', b.dataset.dir===selectedDir); });
+  updatePoolCount();
+}
+
+function selectMode(id) { selectedMode = id; initPracticeSetup(id); }
+function setDir(d, el) { selectedDir = d; document.querySelectorAll('.dir-btn').forEach(b=>b.classList.toggle('active',b.dataset.dir===d)); }
+
+function renderLetterPicker() {
+  const LETTERS='ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  const grid = document.getElementById('letter-grid');
+  grid.innerHTML = LETTERS.map(l=>{
+    const cnt=words.filter(w=>w.french.toUpperCase().startsWith(l)).length;
+    if (!cnt) return '';
+    const sel=selectedLetters.includes(l);
+    return `<button class="letter-btn ${sel?'selected':''}" onclick="toggleLetter('${l}')">${l}</button>`;
+  }).join('');
+  updateLetterCount();
+}
+
+function toggleLetter(l) {
+  if (selectedLetters.includes(l)) selectedLetters=selectedLetters.filter(x=>x!==l);
+  else selectedLetters.push(l);
+  renderLetterPicker();
+  updatePoolCount();
+}
+
+function updateLetterCount() {
+  const c=document.getElementById('letter-count');
+  if (!c) return;
+  const pool=buildPool('letter',selectedLetters);
+  c.textContent = selectedLetters.length>0 ? `Selected: ${selectedLetters.join(', ')} → ${pool.length} words` : '';
+}
+
+function updatePoolCount() {
+  const pool=buildPool(selectedMode, selectedMode==='letter'?selectedLetters:[]);
+  const el=document.getElementById('session-pool-count');
+  if (el) el.textContent=pool.length+' words in session';
+  const btn=document.getElementById('start-btn');
+  if (btn) btn.disabled=pool.length===0;
+}
+
+// ═══════════════════════════════════════════════════════
+// PRACTICE SESSION
+// ═══════════════════════════════════════════════════════
+function startSession() {
+  sessionPool  = buildPool(selectedMode, selectedMode==='letter'?selectedLetters:[]);
+  if (!sessionPool.length) { toast('No words to practice!'); return; }
+  sessionPool  = [...sessionPool];
+  sessionIdx   = 0;
+  sessionStats = {correct:0,wrong:0,total:0};
+  sessionDir   = selectedDir;
+  confirmExitShowing = false;
+
+  ALL_SCREENS.forEach(s=>{const el=document.getElementById('screen-'+s);if(el)el.classList.remove('active');});
+  document.getElementById('screen-session').classList.add('active');
+  document.getElementById('bottom-nav').style.display='none';
+  document.getElementById('main-content').classList.remove('no-nav');
+  window.scrollTo(0,0);
+  renderCard();
+}
+
+function pickDir() {
+  if (sessionDir==='mixed') return Math.random()>.5?'fr2en':'en2fr';
+  return sessionDir;
+}
+
+function pracPronounce() {
+  const w = sessionPool[sessionIdx];
+  if (w) openPronCheck(w.id);
+}
+
+function renderCard() {
+  if (sessionIdx>=sessionPool.length) { finishSession(); return; }
+  const w = sessionPool[sessionIdx];
+  currentCardDir = pickDir();
+
+  document.getElementById('sess-counter').textContent = `${sessionIdx+1} / ${sessionPool.length}`;
+  document.getElementById('sess-score').textContent   = `${sessionStats.correct}✓ ${sessionStats.wrong}✗`;
+  const pct = Math.round(sessionIdx/sessionPool.length*100);
+  document.getElementById('session-prog-fill').style.width = pct+'%';
+
+  const card=document.getElementById('practice-card');
+  card.className='';
+  document.getElementById('answer-input').value='';
+  document.getElementById('answer-area').style.display='flex';
+  document.getElementById('grade-area').style.display='none';
+  document.getElementById('card-reveal').style.display='none';
+  document.getElementById('skip-btn').style.opacity='1';
+  document.getElementById('skip-btn').disabled=false;
+  
+  // Conditionally show microphone ONLY if asking French (so we don't spoil the EN->FR guess)
+  document.getElementById('prac-mic-btn').style.display = currentCardDir==='fr2en' ? 'inline-block' : 'none';
+  
+  hideExitConfirm();
+
+  document.getElementById('card-dir-label').textContent = currentCardDir==='fr2en'?'FRENCH → ENGLISH':'ENGLISH → FRENCH';
+  document.getElementById('card-question').textContent = currentCardDir==='fr2en' ? w.french : w.english;
+  document.getElementById('card-pron').textContent = (currentCardDir==='fr2en' && w.pronunciation) ? '/'+w.pronunciation+'/' : '';
+
+  if (currentCardDir==='fr2en') speakText(w.french,'fr-FR');
+  document.getElementById('answer-input').focus();
+}
+
+function speakCard() {
+  const w=sessionPool[sessionIdx];
+  if (!w) return;
+  const text = currentCardDir==='fr2en'?w.french:w.english;
+  const lang = currentCardDir==='fr2en'?'fr-FR':'en-US';
+  speakText(text,lang);
+}
+
+function speakText(text,lang) {
+  try {
+    window.speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang=lang; u.rate=settings.speechRate||0.9;
+    window.speechSynthesis.speak(u);
+  } catch {}
+}
+
+function checkAnswer() {
+  const w=sessionPool[sessionIdx];
+  if (!w) return;
+  const raw=document.getElementById('answer-input').value;
+  const correctAnswer = currentCardDir==='fr2en'?w.english:w.french;
+
+  document.getElementById('skip-btn').disabled=true;
+  document.getElementById('skip-btn').style.opacity='0.3';
+
+  if (!raw.trim()) { showReveal(w, null, correctAnswer); return; }
+
+  const sim = similarity(raw, correctAnswer);
+  const tol = settings.typoTolerance||0.8;
+  const correct = sim>=tol;
+
+  sessionStats.total++;
+  if (correct) sessionStats.correct++; else sessionStats.wrong++;
+  updateWordStats(w, correct);
+  showReveal(w, correct, correctAnswer);
+}
+
+function showReveal(w, correct, correctAnswer) {
+  const card=document.getElementById('practice-card');
+  card.classList.remove('correct','wrong');
+  if (correct===true)  card.classList.add('correct');
+  if (correct===false) card.classList.add('wrong');
+
+  document.getElementById('answer-area').style.display='none';
+  document.getElementById('grade-area').style.display='block';
+  
+  // The answer is revealed now, so it is safe to show the Mic practice button
+  document.getElementById('prac-mic-btn').style.display = 'inline-block';
+
+  const revEl = document.getElementById('card-reveal');
+  const cls   = correct===true?'correct-reveal':correct===false?'wrong-reveal':'neutral-reveal';
+  const label = correct===true?'✓ CORRECT!':correct===false?'✗ WRONG':'ANSWER:';
+  const lColor= correct===true?'#39ff14':correct===false?'#ff2d78':'#00f5ff';
+  revEl.innerHTML = `
+    <div class="answer-reveal ${cls}">
+      <div style="color:${lColor};font-family:monospace;font-weight:700;font-size:13px;margin-bottom:6px;">${label}</div>
+      <div style="color:#ddd;font-size:18px;font-family:monospace;font-weight:700;">${esc(correctAnswer)}</div>
+      ${(w.pronunciation&&currentCardDir!=='fr2en')?`<div style="color:#ffe60099;font-size:12px;font-style:italic;margin-top:4px;">/${esc(w.pronunciation)}/</div>`:''}
+      ${w.sentence?`<div style="color:#444;font-size:11px;margin-top:8px;font-style:italic;">"${esc(w.sentence)}"</div>`:''}
+    </div>`;
+  revEl.style.display='block';
+
+  const gd = settings;
+  document.getElementById('grade-btns').innerHTML = [
+    {label:'AGAIN', sub:'1 day',        q:0, c:'#ff4444'},
+    {label:'HARD',  sub:(gd.hardDays||2)+'d', q:1, c:'#ff2d78'},
+    {label:'GOOD',  sub:(gd.goodDays||4)+'d', q:2, c:'#ffe600'},
+    {label:'EASY',  sub:(gd.easyDays||7)+'d', q:3, c:'#39ff14'},
+  ].map(b=>`
+    <button class="grade-btn" style="color:${b.c};border-color:${b.c}66;background:${b.c}18;"
+            onclick="gradeCard(${b.q})">
+      ${b.label}<div class="grade-sub">${b.sub}</div>
+    </button>`).join('');
+
+  document.getElementById('sess-score').textContent = `${sessionStats.correct}✓ ${sessionStats.wrong}✗`;
+}
+
+function gradeCard(quality) {
+  const w = sessionPool[sessionIdx];
+  if (!w) return;
+  const updates = sm2(w, quality);
+  const updated = {...w,...updates, confidence:Math.min(100,Math.max(0,(w.confidence||50)+(quality>=2?10:-15)))};
+  updateWord(updated);
+  sessionPool[sessionIdx]=updated;
+
+  if (quality===0) {
+    const pos = Math.min(sessionIdx+3, sessionPool.length);
+    sessionPool.splice(pos, 0, {...updated});
+  }
+  updateStreakAndDaily();
+  sessionIdx++;
+  renderCard();
+}
+
+function skipCard() {
+  if (sessionIdx>=sessionPool.length-1) { finishSession(); return; }
+  sessionIdx++;
+  renderCard();
+}
+
+function updateWordStats(w, correct) {
+  const updated={...w, correct:(w.correct||0)+(correct?1:0), incorrect:(w.incorrect||0)+(correct?0:1)};
+  updateWord(updated);
+  sessionPool[sessionIdx]=updated;
+}
+
+function updateStreakAndDaily() {
+  const today=new Date().toDateString();
+  const key='streak_'+currentUser.email;
+  const dayKey='last_review_day_'+currentUser.email;
+  const countKey='today_reviews_'+currentUser.email;
+  const lastDay=get(dayKey,'');
+  if (lastDay!==today) {
+    store(dayKey,today);
+    store(countKey,0);
+    store(key,(get(key,0)||0)+1);
+  }
+  store(countKey,(get(countKey,0)||0)+1);
+}
+
+function finishSession() {
+  const pct=sessionStats.total?Math.round(sessionStats.correct/sessionStats.total*100):0;
+  document.getElementById('complete-emoji').textContent = pct>=80?'🎉':pct>=50?'✊':'💪';
+  document.getElementById('comp-correct').textContent=sessionStats.correct;
+  document.getElementById('comp-wrong').textContent=sessionStats.wrong;
+  document.getElementById('comp-pct').textContent=pct+'%';
+  ALL_SCREENS.forEach(s=>{const el=document.getElementById('screen-'+s);if(el)el.classList.remove('active');});
+  document.getElementById('screen-complete').classList.add('active');
+  document.getElementById('bottom-nav').style.display='none';
+  window.scrollTo(0,0);
+}
+
+function showExitConfirm() { document.getElementById('exit-btn').style.display='none'; document.getElementById('exit-confirm').style.display='flex'; }
+function hideExitConfirm() { document.getElementById('exit-btn').style.display='block'; document.getElementById('exit-confirm').style.display='none'; }
+function endSession() { navTo('practice'); }
+
+// ═══════════════════════════════════════════════════════
+// WEAK WORDS & STATS & SETTINGS
+// ═══════════════════════════════════════════════════════
+function renderWeak() {
+  const weak=getWeak(words);
+  document.getElementById('weak-subtitle').textContent=weak.length+' words need attention';
+  const container=document.getElementById('weak-list');
+  if (!weak.length) {
+    container.innerHTML=`<div class="empty-state"><div class="empty-icon">🏆</div>No weak words! You're crushing it.</div>`;
+    return;
+  }
+  container.innerHTML=weak.slice(0,20).map(w=>{
+    const pct=masteryPct(w);
+    return `<div class="card mb-8" style="border-color:#ff2d7833;">
+      <div class="flex-center" style="justify-content:space-between;margin-bottom:8px;">
+        <div>
+          <div style="color:#00f5ff;font-family:monospace;font-weight:700;">${esc(w.french)}</div>
+          <div style="color:#666;font-size:12px;">${esc(w.english)}</div>
+          <div style="color:#ffe60088;font-size:11px;font-style:italic;">/${esc(w.pronunciation)}/</div>
+        </div>
+        <div style="text-align:right;">
+          <div style="color:#ff2d78;font-family:monospace;font-weight:900;font-size:18px;">${pct}%</div>
+          <div style="color:#444;font-size:10px;font-family:monospace;">${w.incorrect||0}✗ ${w.correct||0}✓</div>
+        </div>
+      </div>
+      ${masteryBar(pct,6)}
+    </div>`;
+  }).join('');
+}
+
+function renderStats() {
+  const total    = words.length;
+  const mastered = words.filter(w=>masteryPct(w)>=80).length;
+  const tc = words.reduce((a,w)=>a+(w.correct||0),0);
+  const tw = words.reduce((a,w)=>a+(w.incorrect||0),0);
+  const acc= tc+tw>0?Math.round(tc/(tc+tw)*100):0;
+
+  document.getElementById('stats-top').innerHTML=[
+    {label:'TOTAL',    value:total,      color:'#00f5ff'},
+    {label:'MASTERED', value:mastered,   color:'#39ff14'},
+    {label:'ACCURACY', value:acc+'%',    color:'#ffe600'},
+  ].map(s=>`<div class="stat-box" style="border-color:${s.color}33;">
+    <div class="stat-label">${s.label}</div>
+    <div class="stat-val" style="color:${s.color};text-shadow:0 0 12px ${s.color}66;">${s.value}</div>
+  </div>`).join('');
+
+  const buckets=[
+    {label:'New (0%)',        count:words.filter(w=>masteryPct(w)===0).length,                        color:'#333'},
+    {label:'Weak (<30%)',     count:words.filter(w=>masteryPct(w)>0&&masteryPct(w)<30).length,        color:'#ff2d78'},
+    {label:'Learning (30–79%)',count:words.filter(w=>masteryPct(w)>=30&&masteryPct(w)<80).length,     color:'#ffe600'},
+    {label:'Mastered (80%+)', count:words.filter(w=>masteryPct(w)>=80).length,                        color:'#39ff14'},
+  ];
+  document.getElementById('mastery-dist').innerHTML=buckets.map(b=>`
+    <div style="margin-bottom:10px;">
+      <div class="flex mb-4" style="justify-content:space-between;">
+        <span style="color:#666;font-size:11px;font-family:monospace;">${b.label}</span>
+        <span style="color:${b.color};font-size:11px;font-family:monospace;font-weight:700;">${b.count}</span>
+      </div>
+      <div style="height:6px;background:#1a1a2e;border-radius:9px;">
+        <div style="width:${total?b.count/total*100:0}%;height:100%;background:${b.color};border-radius:9px;box-shadow:0 0 6px ${b.color};"></div>
+      </div>
+    </div>`).join('');
+
+  const sorted=[...words].sort((a,b)=>masteryPct(a)-masteryPct(b));
+  document.getElementById('hardest-list').innerHTML=sorted.slice(0,5).map(w=>`
+    <div class="flex mb-8" style="justify-content:space-between;">
+      <span style="color:#777;font-size:12px;font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">${esc(w.french)}</span>
+      <span style="color:#ff2d78;font-size:12px;font-family:monospace;font-weight:700;margin-left:8px;">${masteryPct(w)}%</span>
+    </div>`).join('');
+  document.getElementById('strongest-list').innerHTML=sorted.slice(-5).reverse().map(w=>`
+    <div class="flex mb-8" style="justify-content:space-between;">
+      <span style="color:#777;font-size:12px;font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">${esc(w.french)}</span>
+      <span style="color:#39ff14;font-size:12px;font-family:monospace;font-weight:700;margin-left:8px;">${masteryPct(w)}%</span>
+    </div>`).join('');
+}
+
+function initSettingsUI() {
+  // If settings not loaded from DB, sets default
+  if(!settings.speechRate) settings = {speechRate:0.9,typoTolerance:0.8,hardDays:2,goodDays:4,easyDays:7};
+}
+function renderSettings() {
+  document.getElementById('set-rate').value  = settings.speechRate||0.9;
+  document.getElementById('rate-val').textContent=(settings.speechRate||0.9)+'x';
+  document.getElementById('set-typo').value  = settings.typoTolerance||0.8;
+  document.getElementById('typo-val').textContent=Math.round((settings.typoTolerance||0.8)*100)+'%';
+  document.getElementById('set-hard').value  = settings.hardDays||2;
+  document.getElementById('set-good').value  = settings.goodDays||4;
+  document.getElementById('set-easy').value  = settings.easyDays||7;
+  document.getElementById('set-username').textContent = currentUser?.name||'';
+  document.getElementById('set-email').textContent    = currentUser?.email||'';
+}
+function saveSettings() {
+  settings={
+    speechRate:   parseFloat(document.getElementById('set-rate').value),
+    typoTolerance:parseFloat(document.getElementById('set-typo').value),
+    hardDays:     parseInt(document.getElementById('set-hard').value),
+    goodDays:     parseInt(document.getElementById('set-good').value),
+    easyDays:     parseInt(document.getElementById('set-easy').value),
+  };
+  
+  if(currentUser) {
+    db.collection('users').doc(currentUser.uid).update({ settings: settings }).catch(console.error);
+  }
+  toast('Settings saved!');
+}
+
+function exportCSV() {
+  const rows=["French,English,Pronunciation,Category,Sentence,Notes",
+    ...words.map(w=>`"${w.french}","${w.english}","${w.pronunciation}","${w.category}","${w.sentence}","${w.notes}"`)];
+  const a=document.createElement('a');
+  a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(rows.join('\n'));
+  a.download='linguanoir_export.csv'; a.click();
+}
+function importCSV(input) {
+  const file=input.files[0]; if (!file) return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const lines=e.target.result.split('\n').slice(1);
+    const imported=lines.filter(l=>l.trim()).map((line,i)=>{
+      const parts=line.split(',').map(p=>p.replace(/^"|"$/g,'').trim());
+      return {id:'imp'+Date.now()+i,french:parts[0]||'',english:parts[1]||'',pronunciation:parts[2]||'',category:parts[3]||'',sentence:parts[4]||'',notes:parts[5]||'',dateAdded:new Date().toISOString(),correct:0,incorrect:0,confidence:0,easeFactor:2.5,interval:0,repetitions:0,nextReview:new Date().toISOString(),lastReviewed:null,favorite:false};
+    }).filter(w=>w.french&&w.english);
+    const merged=[...words,...imported.filter(iw=>!words.find(w=>w.french.toLowerCase()===iw.french.toLowerCase()))];
+    words=merged; saveWords();
+    document.getElementById('hdr-word-count').textContent=words.length+' WORDS';
+    toast(`Imported ${imported.length} words!`);
+    input.value='';
+  };
+  reader.readAsText(file);
+}
+
+function esc(s) { return !s ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+
+// ═══════════════════════════════════════════════════════
+// PRONUNCIATION CHECKER
+// ═══════════════════════════════════════════════════════
+let pronWordId   = null;
+let pronRecog    = null;
+let pronRecording = false;
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+
+function openPronCheck(id) {
+  const w = words.find(x=>x.id===id);
+  if (!w) return;
+  pronWordId = id;
+
+  document.getElementById('pron-word').textContent    = w.french;
+  document.getElementById('pron-hint').textContent    = w.pronunciation ? '/'+w.pronunciation+'/' : '';
+  document.getElementById('pron-english').textContent = w.english;
+  document.getElementById('pron-result').style.display = 'none';
+  document.getElementById('pron-status').textContent  = 'Press the mic and speak';
+  document.getElementById('pron-mic-btn').className   = '';
+  document.getElementById('pron-mic-btn').textContent = '🎤';
+  pronRecording = false;
+
+  if (!SpeechRecognition) {
+    document.getElementById('pron-no-support').style.display = 'block';
+    document.getElementById('pron-mic-btn').style.display    = 'none';
+    document.getElementById('pron-status').style.display     = 'none';
+  } else {
+    document.getElementById('pron-no-support').style.display = 'none';
+    document.getElementById('pron-mic-btn').style.display    = 'flex';
+    document.getElementById('pron-status').style.display     = 'block';
+  }
+  document.getElementById('pron-modal').classList.add('open');
+}
+
+function closePronCheck() {
+  if (pronRecog) { try { pronRecog.stop(); } catch {} pronRecog = null; }
+  pronRecording = false;
+  document.getElementById('pron-modal').classList.remove('open');
+}
+
+function pronSpeak() { speakText(words.find(x=>x.id===pronWordId)?.french, 'fr-FR'); }
+function togglePronRec() { if (pronRecording) { stopPronRec(); return; } startPronRec(); }
+
+function startPronRec() {
+  if (!SpeechRecognition) return;
+  const w = words.find(x=>x.id===pronWordId);
+  if (!w) return;
+
+  pronRecog = new SpeechRecognition();
+  pronRecog.lang = 'fr-FR';           
+  pronRecog.interimResults = false;
+  pronRecog.maxAlternatives = 5;      
+  pronRecording = true;
+
+  const btn = document.getElementById('pron-mic-btn');
+  btn.classList.add('recording');
+  btn.textContent = '⏹';
+  document.getElementById('pron-status').textContent = '🔴 Listening...';
+  document.getElementById('pron-result').style.display = 'none';
+
+  pronRecog.onresult = (e) => {
+    const alts = [];
+    for (let r = 0; r < e.results.length; r++) {
+      for (let a = 0; a < e.results[r].length; a++) {
+        alts.push(e.results[r][a].transcript.trim().toLowerCase());
+      }
+    }
+    const target = w.french.toLowerCase().trim();
+    const best = Math.max(...alts.map(alt => editSim(alt, target)));
+    showPronResult(best, alts[0] || '', w);
+    stopPronRec();
+  };
+
+  pronRecog.onerror = (e) => {
+    stopPronRec();
+    let msg = 'Mic error — check browser permissions.';
+    if (e.error === 'no-speech')    msg = 'No speech detected. Try again.';
+    if (e.error === 'not-allowed')  msg = '⚠ Mic access denied. Allow it in browser settings.';
+    if (e.error === 'network')      msg = 'Network error. Try offline or check connection.';
+    document.getElementById('pron-status').textContent = msg;
+  };
+  pronRecog.onend = () => { if (pronRecording) stopPronRec(); };
+  pronRecog.start();
+}
+
+function stopPronRec() {
+  pronRecording = false;
+  if (pronRecog) { try { pronRecog.stop(); } catch {} }
+  const btn = document.getElementById('pron-mic-btn');
+  btn.classList.remove('recording');
+  btn.textContent = '🎤';
+  document.getElementById('pron-status').textContent = '';
+}
+
+function showPronResult(score, heard, w) {
+  const pct   = Math.round(score * 100);
+  const result = document.getElementById('pron-result');
+  result.style.display = 'block';
+
+  const color  = pct >= 80 ? '#39ff14' : pct >= 55 ? '#ffe600' : '#ff2d78';
+  const ring   = document.getElementById('pron-score-ring');
+  ring.style.borderColor = color;
+  ring.style.color       = color;
+  ring.style.boxShadow   = `0 0 20px ${color}55`;
+  ring.textContent        = pct + '%';
+  document.getElementById('pron-heard').textContent = heard ? `We heard: "${heard}"` : '';
+
+  let verdict, tip;
+  if (pct >= 85) { verdict = '✓ EXCELLENT!'; tip = 'Spot on — native-level pronunciation.'; } 
+  else if (pct >= 70) { verdict = '◎ GOOD'; tip = `Close! Expected: "${w.french}"`; } 
+  else if (pct >= 50) { verdict = '△ NEEDS WORK'; tip = `Try again — press 🔊 to hear the correct pronunciation first.\nHinglish guide: ${w.pronunciation || 'no guide saved'}`; } 
+  else { verdict = '✗ TRY AGAIN'; tip = `Quite different. Listen carefully with 🔊, then mimic slowly.\nGuide: ${w.pronunciation || 'no guide saved'}`; }
+
+  const vEl = document.getElementById('pron-verdict');
+  vEl.textContent = verdict;
+  vEl.style.color = color;
+  document.getElementById('pron-tip').textContent = tip;
+  document.getElementById('pron-status').textContent = '';
+}
+
+function resetPronCheck() {
+  document.getElementById('pron-result').style.display = 'none';
+  document.getElementById('pron-status').textContent  = 'Press the mic and speak';
+  document.getElementById('pron-mic-btn').className   = '';
+  document.getElementById('pron-mic-btn').textContent = '🎤';
+  pronRecording = false;
+}
+
+// ═══════════════════════════════════════════════════════
+// BOOT OBSERVER (Listens to login state)
+// ═══════════════════════════════════════════════════════
+(function boot() {
+  auth.onAuthStateChanged(user => {
+    if (user) {
+      loadUserData(user);
+    } else {
+      document.getElementById('app').style.display='none';
+      document.getElementById('login-screen').style.display='flex';
+    }
+  });
+
+  document.getElementById('pron-modal').addEventListener('click', function(e){
+    if (e.target === this) closePronCheck();
+  });
+  document.addEventListener('keydown', e=>{
+    if (e.key==='Escape' && document.getElementById('screen-session').classList.contains('active')) {
+      showExitConfirm();
+    }
+  });
+})();
+</script>
+</body>
+</html>
