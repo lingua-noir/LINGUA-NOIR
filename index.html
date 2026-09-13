@@ -505,7 +505,9 @@
       </div>
 
       <div id="answer-area" class="flex gap-10 mb-16">
-        <input id="answer-input" class="field" placeholder="Type answer..." onkeydown="if(event.key==='Enter')checkAnswer()" style="flex:1;font-size:15px;" />
+        <input id="answer-input" class="field" placeholder="Type answer..." 
+  name="ln-answer" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false"
+  onkeydown="if(event.key==='Enter')checkAnswer()" style="flex:1;font-size:15px;" />
         <button class="glow-btn cyan" onclick="checkAnswer()">CHECK</button>
       </div>
       <div id="grade-area" style="display:none;">
@@ -1276,6 +1278,7 @@ function renderCard() {
   const card=document.getElementById('practice-card');
   card.className='';
   document.getElementById('answer-input').value='';
+  document.getElementById('answer-input').blur();
   document.getElementById('answer-area').style.display='flex';
   document.getElementById('grade-area').style.display='none';
   document.getElementById('card-reveal').style.display='none';
