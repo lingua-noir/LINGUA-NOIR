@@ -461,6 +461,14 @@
         <div class="letter-grid" id="letter-grid"></div>
         <div id="letter-count" style="color:#444;font-size:11px;font-family:monospace;margin-top:8px;"></div>
       </div>
+      <div id="date-order-picker" style="display:none;" class="mb-20">
+        <div class="sec-title">ORDER BY DATE ADDED</div>
+        <div class="flex gap-8">
+          <button class="dir-btn active" data-date-order="newest" onclick="setDateOrder('newest')">NEWEST → OLDEST</button>
+          <button class="dir-btn" data-date-order="oldest" onclick="setDateOrder('oldest')">OLDEST → NEWEST</button>
+        </div>
+        <div style="color:#444;font-size:11px;font-family:monospace;margin-top:8px;">Words are practiced in the order they were added to your library.</div>
+      </div>
       <div class="sec-title">DIRECTION</div>
       <div class="flex gap-8 mb-24" id="dir-btns">
         <button class="dir-btn active" data-dir="fr2en" onclick="setDir('fr2en',this)">🇫🇷 → 🇬🇧</button>
@@ -749,6 +757,19 @@ function buildPool(mode, letterFilter) {
     pool = pool.filter(w => letterFilter.some(l => w.french.toLowerCase().startsWith(l.toLowerCase())));
   if (mode==='due')   pool = getDue(pool);
   if (mode==='weak')  pool = getWeak(pool).slice(0,20);
+
+  // Date-based practice must preserve chronological order rather than shuffle.
+  if (mode==='date') {
+    const addedAt = w => {
+      const timestamp = w.dateAdded ? new Date(w.dateAdded).getTime() : 0;
+      return Number.isFinite(timestamp) ? timestamp : 0;
+    };
+    pool.sort((a,b) => selectedDateOrder==='oldest'
+      ? addedAt(a)-addedAt(b)
+      : addedAt(b)-addedAt(a));
+    return pool.slice(0,20);
+  }
+
   pool = shuffle(pool).slice(0,20);
   return pool;
 }
@@ -780,6 +801,7 @@ let sessionMode   = 'due';
 let selectedLetters = [];
 let selectedMode  = 'due';
 let selectedDir   = 'fr2en';
+let selectedDateOrder = 'newest';
 let confirmExitShowing = false;
 
 const DEMO_WORDS = [
@@ -1173,6 +1195,7 @@ const MODES = [
   {id:'weak',   label:'💀 Weak Words', color:'#ff2d78', desc:'Your hardest words'},
   {id:'random', label:'🎲 Random',     color:'#39ff14', desc:'Shuffle all words'},
   {id:'letter', label:'🔤 By Letter',  color:'#bf5fff', desc:'Choose starting letters'},
+  {id:'date',   label:'🗓️ By Date Added',color:'#bf5fff', desc:'Practice newest or oldest words first'},
   {id:'all',    label:'📚 Full Review',color:'#00f5ff', desc:'Practice all words'},
 ];
 
@@ -1194,12 +1217,19 @@ function initPracticeSetup(mode) {
 
   renderLetterPicker();
   document.getElementById('letter-picker').style.display = selectedMode==='letter'?'block':'none';
-  document.querySelectorAll('.dir-btn').forEach(b=>{ b.classList.toggle('active', b.dataset.dir===selectedDir); });
+  document.getElementById('date-order-picker').style.display = selectedMode==='date'?'block':'none';
+  document.querySelectorAll('#dir-btns .dir-btn').forEach(b=>{ b.classList.toggle('active', b.dataset.dir===selectedDir); });
+  document.querySelectorAll('[data-date-order]').forEach(b=>{ b.classList.toggle('active', b.dataset.dateOrder===selectedDateOrder); });
   updatePoolCount();
 }
 
 function selectMode(id) { selectedMode = id; initPracticeSetup(id); }
-function setDir(d, el) { selectedDir = d; document.querySelectorAll('.dir-btn').forEach(b=>b.classList.toggle('active',b.dataset.dir===d)); }
+function setDir(d, el) { selectedDir = d; document.querySelectorAll('#dir-btns .dir-btn').forEach(b=>b.classList.toggle('active',b.dataset.dir===d)); }
+function setDateOrder(order) {
+  selectedDateOrder = order==='oldest'?'oldest':'newest';
+  document.querySelectorAll('[data-date-order]').forEach(b=>b.classList.toggle('active',b.dataset.dateOrder===selectedDateOrder));
+  updatePoolCount();
+}
 
 function renderLetterPicker() {
   const LETTERS='ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
