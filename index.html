@@ -1399,8 +1399,8 @@ function showReveal(w, correct, correctAnswer) {
     {label:'EASY',  sub:(gd.easyDays||7)+'d', q:3, c:'#39ff14'},
   ].map(b=>`
     <button class="grade-btn" style="color:${b.c};border-color:${b.c}66;background:${b.c}18;"
-            onclick="gradeCard(${b.q})">
-      ${b.label}<div class="grade-sub">${b.sub}</div>
+            onclick="gradeCard(${b.q})" aria-label="${b.label}, keyboard shortcut ${b.q+1}">
+      ${b.label}<div class="grade-sub">${b.sub} · [${b.q+1}]</div>
     </button>`).join('');
 
   document.getElementById('sess-score').textContent = `${sessionStats.correct}✓ ${sessionStats.wrong}✗`;
@@ -1743,8 +1743,29 @@ function resetPronCheck() {
     if (e.target === this) closePronCheck();
   });
   document.addEventListener('keydown', e=>{
-    if (e.key==='Escape' && document.getElementById('screen-session').classList.contains('active')) {
+    const sessionActive = document.getElementById('screen-session').classList.contains('active');
+
+    if (e.key==='Escape' && sessionActive) {
       showExitConfirm();
+      return;
+    }
+
+    // Grade the revealed card with number keys 1–4.
+    // Shortcuts are active only while the grading buttons are visible.
+    if (!sessionActive || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+    const target = e.target;
+    if (target && (
+      target.isContentEditable ||
+      ['INPUT','TEXTAREA','SELECT'].includes(target.tagName)
+    )) return;
+
+    const gradeArea = document.getElementById('grade-area');
+    if (!gradeArea || gradeArea.style.display === 'none') return;
+
+    const shortcuts = {'1':0, '2':1, '3':2, '4':3};
+    if (Object.prototype.hasOwnProperty.call(shortcuts, e.key)) {
+      e.preventDefault();
+      gradeCard(shortcuts[e.key]);
     }
   });
 })();
